@@ -30,26 +30,26 @@ What happened instead?
 ## Relevant Skills
 (Select all that apply)
 
-- API Contract  
-  @see .github/skills/wire-react-to-gas/SKILL.md
+- API Contract
+  skill: oqm-registration-wire-react-to-gas
 
-- Frontend API Client  
-  @see .github/skills/frontend-api-client/SKILL.md
+- Frontend API Client
+  skill: oqm-registration-frontend-api-client
 
-- UX & Accessibility  
-  @see .github/skills/frontend-ux-and-accessibility/SKILL.md
+- UX & Accessibility
+  skill: oqm-registration-frontend-ux-and-accessibility
 
-- Responsive Design  
-  @see .github/skills/frontend-responsive-design/SKILL.md
+- Responsive Design
+  skill: oqm-registration-frontend-responsive-design
 
-- Backend Validation  
-  @see .github/skills/gas-validation-rules/SKILL.md
+- Backend Validation
+  skill: oqm-registration-gas-validation-rules
 
-- Date/Time Logic  
-  @see .github/skills/gas-date-and-time/SKILL.md
+- Date/Time Logic
+  skill: oqm-registration-gas-date-and-time
 
 - Continuous learning
-  @see .github/skills/continuous-learning/SKILL.md  
+  skill: continuous-learning
 
 ## Logs / Screenshots
 Attach relevant logs or screenshots.

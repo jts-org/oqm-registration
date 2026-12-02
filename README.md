@@ -13,17 +13,18 @@ A ready-to-commit starter that uses a **React (Vite)** frontend with a **Google 
 ## Quick Start
 
 ### 1) Backend (Apps Script)
-- Follow `.github/skills/setup-gas-webapp/SKILL.md` to create and deploy a Web App; copy the `/exec` URL.
+- Follow the `oqm-registration-setup-gas-webapp` skill in the umbrella workspace to create and deploy a Web App; copy the `/exec` URL.
 - In Apps Script **Project Settings → Script properties**, set:
   - `SHEET_ID` (Spreadsheet ID)
   - `COACH_PASSWORD` (coach password used by `coachLogin` password mode)
   - `ADMIN_PASSWORD` (admin password used by `adminLogin`)
 
 ### 2) Spreadsheet
-- Create a Sheet with a tab named `Data` and headers: `id, name, email, created_at` (see `.github/skills/sheet-schema/SKILL.md`).
+- For the current registration application, create the domain tabs and headers defined in the `oqm-registration-sheet-schema` skill.
+- The `Data` tab with headers `id, name, email, created_at` is retained for the demo `listItems` compatibility route; it is not the primary application schema.
 
 ### 3) Frontend
-- Follow `.github/skills/setup-react-vite/SKILL.md`.
+- Follow the `oqm-registration-setup-react-vite` skill in the umbrella workspace.
 - Create `web/.env.local`:
     VITE_GAS_BASE_URL=https://script.google.com/macros/s/…/exec
 - Run the app: `cd web && npm run dev`.
@@ -37,7 +38,10 @@ A ready-to-commit starter that uses a **React (Vite)** frontend with a **Google 
 - CLASP for local Apps Script development.
 - Vite getting started & static deploy to GitHub Pages.
 
-See `AGENTS.md` and `.github/skills/` for the working method.
+AI-assisted work is supported through the sibling `oqm-umbrella` multi-root
+workspace. Opening this repository alone does not load the shared skills, agents,
+instructions, or MCP configuration; in that mode, agents must report shared-policy
+validation as unavailable rather than claiming it passed.
 
 ## Environment Variables
 - VITE_GAS_BASE_URL: GAS web app endpoint
@@ -48,9 +52,14 @@ See `AGENTS.md` and `.github/skills/` for the working method.
   - `coachLogin` (PIN or password mode)
   - `adminLogin` (password mode)
 
-## Documentation Links
-- [AGENTS.md](AGENTS.md)
-- [.github/skills/sheet-schema/SKILL.md](.github/skills/sheet-schema/SKILL.md)
-- [.github/skills/wire-react-to-gas/SKILL.md](.github/skills/wire-react-to-gas/SKILL.md)
-- [.github/skills/deploy-ci/SKILL.md](.github/skills/deploy-ci/SKILL.md)
-- [.github/skills/continuous-learning/skill.md](.github/skills/continuous-learning/skill.md)
+## Shared AI Guidance
+
+When using the supported multi-root workspace, the umbrella provides these
+registration-specific skill identifiers:
+
+- `oqm-registration-sheet-schema`
+- `oqm-registration-wire-react-to-gas`
+- `oqm-registration-deploy-ci`
+- `continuous-learning`
+
+The skill names are identifiers, not repository-relative links.
