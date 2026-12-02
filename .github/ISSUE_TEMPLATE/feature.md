@@ -16,37 +16,38 @@ _As a <role>, I want <capability> so that <benefit>._
 - [ ] Criterion 1
 - [ ] Criterion 2
 - [ ] Criterion 3
-- [ ] `learnings.md` updated if needed
+- [ ] If this belongs to a Mimir track, reusable learnings are recorded in
+  `tracks/<track-name>/lessons.md`
 
 ## Relevant Skills
 (Select all that apply)
 
-- API Contract  
-  @see .github/skills/wire-react-to-gas/SKILL.md
+- API Contract
+  skill: oqm-registration-wire-react-to-gas
 
-- Frontend Architecture  
-  @see .github/skills/frontend-architecture/SKILL.md
+- Frontend Architecture
+  skill: oqm-registration-frontend-architecture
 
-- UX & Accessibility  
-  @see .github/skills/frontend-ux-and-accessibility/SKILL.md
+- UX & Accessibility
+  skill: oqm-registration-frontend-ux-and-accessibility
 
-- Responsive Design  
-  @see .github/skills/frontend-responsive-design/SKILL.md
+- Responsive Design
+  skill: oqm-registration-frontend-responsive-design
 
-- i18n  
-  @see .github/skills/frontend-i18n/SKILL.md
+- i18n
+  skill: oqm-registration-frontend-i18n
 
-- Performance  
-  @see .github/skills/frontend-performance/SKILL.md
+- Performance
+  skill: oqm-registration-frontend-performance
 
-- Backend Logic  
-  @see .github/skills/gas-sheet-operations/SKILL.md  
-  @see .github/skills/gas-validation-rules/SKILL.md  
-  @see .github/skills/gas-date-and-time/SKILL.md  
-  @see .github/skills/gas-id-generation/SKILL.md
+- Backend Logic
+  skill: oqm-registration-gas-sheet-operations
+  skill: oqm-registration-gas-validation-rules
+  skill: oqm-registration-gas-date-and-time
+  skill: oqm-registration-gas-id-generation
 
 - Continuous learning
-  @see .github/skills/continuous-learning/SKILL.md  
+  skill: continuous-learning
 
 ## Additional Notes
 Add screenshots, diagrams, or references if helpful.

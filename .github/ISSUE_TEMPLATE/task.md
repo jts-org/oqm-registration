@@ -10,37 +10,37 @@ labels: task
 Describe the task and its purpose.
 
 ## Scope
-What is included?  
+What is included?
 What is explicitly not included?
 
 ## Relevant Skills
 (Select all that apply)
 
-- Frontend Architecture  
-  @see .github/skills/frontend-architecture/SKILL.md
+- Frontend Architecture
+  skill: oqm-registration-frontend-architecture
 
-- Performance  
-  @see .github/skills/frontend-performance/SKILL.md
+- Performance
+  skill: oqm-registration-frontend-performance
 
-- API Contract  
-  @see .github/skills/wire-react-to-gas/SKILL.md
+- API Contract
+  skill: oqm-registration-wire-react-to-gas
 
-- Backend Architecture  
-  @see .github/skills/gas-sheet-operations/SKILL.md  
-  @see .github/skills/security-secrets/SKILL.md
+- Backend Architecture
+  skill: oqm-registration-gas-sheet-operations
+  skill: oqm-registration-security-secrets
 
-- CI / Deployment  
-  @see .github/skills/deploy-ci/SKILL.md
+- CI / Deployment
+  skill: oqm-registration-deploy-ci
 
 - Continuous learning
-  @see .github/skills/continuous-learning/SKILL.md
+  skill: continuous-learning
 
 ## Acceptance Criteria
 - [ ] Task completed
 - [ ] No regressions
 - [ ] All relevant skills followed
 - [ ] Tests updated if needed
-- [ ] `learnings.md` updated if needed 
+- [ ] `learnings.md` updated if needed
 
 ## Additional Notes
 Add any supporting information.
