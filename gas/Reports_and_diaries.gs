@@ -1,14 +1,14 @@
   const CONFIGS = [
-    ["training_diary_advanced_adults", "adult", "advanced", "advanced_adults"],
-    ["training_diary_advanced_underage", "underage", "advanced", "advanced_underage"],
-    ["training_diary_basic_adults", "adult", "basic", "basic_adults"],
-    ["training_diary_basic_underage", "underage", "basic", "basic_underage"],
-    ["training_diary_free_sparring_adults", "adult", "free/sparring", "free_sparring_adults"],
-    ["training_diary_free_sparring_underage", "underage", "free/sparring", "free_sparring_underage"],
-    ["training_diary_fitness_adults", "adult", "fitness", "fitness_adults"],
-    ["training_diary_fitness_underage", "underage", "fitness", "fitness_underage"],
-    ["training_diary_camp_adults", "adult", "camp", "camp_adults"],
-    ["training_diary_camp_underage", "underage", "camp", "camp_underage"]
+    ["training_diary_advanced_adults", "adult", "advanced"],
+    ["training_diary_advanced_underage", "underage", "advanced"],
+    ["training_diary_basic_adults", "adult", "basic"],
+    ["training_diary_basic_underage", "underage", "basic"],
+    ["training_diary_free_sparring_adults", "adult", "free/sparring"],
+    ["training_diary_free_sparring_underage", "underage", "free/sparring"],
+    ["training_diary_fitness_adults", "adult", "fitness"],
+    ["training_diary_fitness_underage", "underage", "fitness"],
+    ["training_diary_camp_adults", "adult", "camp"],
+    ["training_diary_camp_underage", "underage", "camp"]
   ];
 
 const SheetsCache = {
@@ -40,17 +40,10 @@ function fillAllTrainingDiaries() {
   CONFIGS.forEach(cfg => {
     try {
       fillTrainingDiary(cfg[0], cfg[1], cfg[2]);
-      //createTrainingDiaryCharts(cfg[0]);
     } catch (e) {
       Logger.log("ERROR in " + cfg[0] + ": " + e);
     }
   });
-}
-
-function fillAllTrainingDiariesAndDashboard() {
-  fillAllTrainingDiaries();          // täyttää kaikki diaryt
-  collectDiaryDataToDashboard();     // kerää dashboard-data
-  createDashboardCharts();           // piirtää graafit
 }
 
 function fillTrainingDiary(sheetName, ageGroup, sessionType) {
@@ -234,169 +227,6 @@ function debugSession(dateString, sessionType) {
   });
 }
 
-function createTrainingDiaryCharts(sheetName) {
-  const sheet = getSheetByName(sheetName);
-
-  // Selvitä sarakkeiden määrä (päivien määrä)
-  const lastCol = sheet.getLastColumn();
-  if (lastCol < 4) return; // ei dataa
-
-  // Päivä- ja kuukausirivit
-  const days = sheet.getRange(6, 4, 1, lastCol - 3).getValues()[0];
-  const months = sheet.getRange(7, 4, 1, lastCol - 3).getValues()[0];
-
-  // Rastien määrä per päivä (D8:…)
-  const totals = sheet.getRange(8, 4, 1, lastCol - 3).getValues()[0];
-
-  // Poista vanhat graafit
-  const charts = sheet.getCharts();
-  charts.forEach(c => sheet.removeChart(c));
-
-  // --- 1) Harjoituskerrat per päivä ---
-  const chart1 = sheet.newChart()
-    .setChartType(Charts.ChartType.COLUMN)
-    .addRange(sheet.getRange(6, 4, 3, lastCol - 3)) // päivät, kuukaudet, rastit
-    .setPosition(2, lastCol + 2, 0, 0)
-    .setOption('title', 'Harjoituskerrat per päivä')
-    .setOption('legend', { position: 'none' })
-    .setOption('hAxis', { title: 'Päivä' })
-    .setOption('vAxis', { title: 'Kerrat' })
-    .build();
-
-  sheet.insertChart(chart1);
-
-  // --- 2) Osallistujamäärät per päivä ---
-  // Lasketaan osallistujat per päivä (X-määrät sarakkeittain)
-  const nameRows = sheet.getRange(10, 4, sheet.getLastRow() - 9, lastCol - 3).getValues();
-  const participantCounts = [];
-
-  for (let col = 0; col < lastCol - 3; col++) {
-    let count = 0;
-    for (let row = 0; row < nameRows.length; row++) {
-      if (nameRows[row][col] === "X") count++;
-    }
-    participantCounts.push(count);
-  }
-
-  // Kirjoitetaan osallistujamäärät apuriville (rivi 9)
-  sheet.getRange(9, 4, 1, participantCounts.length).setValues([participantCounts]);
-
-  const chart2 = sheet.newChart()
-    .setChartType(Charts.ChartType.LINE)
-    .addRange(sheet.getRange(6, 4, 4, lastCol - 3)) // päivät, kuukaudet, rastit, osallistujat
-    .setPosition(20, lastCol + 2, 0, 0)
-    .setOption('title', 'Osallistujamäärät per päivä')
-    .setOption('legend', { position: 'bottom' })
-    .setOption('hAxis', { title: 'Päivä' })
-    .setOption('vAxis', { title: 'Osallistujat' })
-    .build();
-
-  sheet.insertChart(chart2);
-}
-
-function collectDiaryDataToDashboard() {
-  const dashboard = getSheetByName("training_dashboard");
-
-  // tyhjennetään vanha data (jätetään otsikko)
-  if (dashboard.getLastRow() > 1) {
-    dashboard.getRange(2, 1, dashboard.getLastRow() - 1, 4).clearContent();
-  }
-
-  let output = [];
-
-  CONFIGS.forEach(cfg => {
-    const sheet = getSheetByName(cfg[0]);
-    if (!sheet) {
-      Logger.log(`Dashboard: välilehteä ${cfg[0]} ei löydy — ohitetaan.`);
-      return;
-    }
-
-    const lastCol = sheet.getLastColumn();
-    if (lastCol < 4) {
-      Logger.log(`Dashboard: ${cfg[0]} ei sisällä treenipäiviä — ohitetaan.`);
-      return;
-    }
-
-    const days = sheet.getRange(6, 4, 1, lastCol - 3).getValues()[0];
-    const months = sheet.getRange(7, 4, 1, lastCol - 3).getValues()[0];
-    const sessions = sheet.getRange(8, 4, 1, lastCol - 3).getValues()[0];
-
-    // osallistujat lasketaan riviltä 10 alaspäin
-    const dataRowCount = sheet.getLastRow() - 9;
-    if (dataRowCount < 1) {
-      Logger.log(`Dashboard: ${cfg[0]} ei sisällä yhtään harrastajariviä — ohitetaan.`);
-      return;
-    }
-
-    const nameRows = sheet.getRange(10, 4, dataRowCount, lastCol - 3).getValues();
-    const participants = [];
-
-    for (let col = 0; col < lastCol - 3; col++) {
-      let count = 0;
-      for (let row = 0; row < nameRows.length; row++) {
-        if (nameRows[row][col] === "X") count++;
-      }
-      participants.push(count);
-    }
-
-    for (let i = 0; i < days.length; i++) {
-      if (!days[i]) continue;
-
-      const date = new Date(2026, months[i] - 1, days[i]);
-
-      output.push([
-        date,
-        cfg[3],
-        sessions[i] || 0,
-        participants[i] || 0
-      ]);
-    }
-  });
-
-  if (output.length === 0) {
-    Logger.log("Dashboard: ei yhtään treenipäivää — ei kirjoiteta mitään.");
-    return;
-  }
-
-  dashboard.getRange(2, 1, output.length, 4).setValues(output);
-}
-
-function createDashboardCharts() {
-  const sheet = getSheetByName("training_dashboard");
-
-  // poista vanhat graafit
-  sheet.getCharts().forEach(c => sheet.removeChart(c));
-
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 3) return;
-
-  // --- 1) Harjoituskerrat ---
-  const chart1 = sheet.newChart()
-    .setChartType(Charts.ChartType.LINE)
-    .addRange(sheet.getRange(1, 1, lastRow, 3)) // date + sessions
-    .setPosition(2, 6, 0, 0)
-    .setOption("title", "Harjoituskerrat per päivä (kaikki ryhmät)")
-    .setOption("legend", { position: "bottom" })
-    .setOption("hAxis", { title: "Päivä" })
-    .setOption("vAxis", { title: "Harjoituskerrat" })
-    .build();
-
-  sheet.insertChart(chart1);
-
-  // --- 2) Osallistujamäärät ---
-  const chart2 = sheet.newChart()
-    .setChartType(Charts.ChartType.LINE)
-    .addRange(sheet.getRange(1, 1, lastRow, 4)) // date + participants
-    .setPosition(25, 6, 0, 0)
-    .setOption("title", "Osallistujamäärät per päivä (kaikki ryhmät)")
-    .setOption("legend", { position: "bottom" })
-    .setOption("hAxis", { title: "Päivä" })
-    .setOption("vAxis", { title: "Osallistujat" })
-    .build();
-
-  sheet.insertChart(chart2);
-}
-
 function buildCoachMonthlyReport() {
   const src = getSheetByName("coach_registrations");
   const dstName = "report_coach_monthly_sessions";
@@ -468,4 +298,156 @@ function buildCoachMonthlyReport() {
 
   dataRange.setValues(values2);
   dataRange.setBackgrounds(bg);
+}
+
+function coachAnnualReportDate_(value, sheet, row, column) {
+  const tz = 'Europe/Helsinki';
+  let date;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const serialDate = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
+    date = Number.isFinite(serialDate.getTime())
+      ? `${serialDate.getUTCFullYear()}-${String(serialDate.getUTCMonth() + 1).padStart(2, '0')}-${String(serialDate.getUTCDate()).padStart(2, '0')}`
+      : '';
+  } else {
+    const raw = typeof value === 'string' ? value.trim() : '';
+    const isoDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?$/i;
+    const zoned = /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+    if (/^\d{4}-\d{2}-\d{2}.+/.test(raw) &&
+        (!isoDateTime.test(raw) || !Number.isFinite(new Date(raw).getTime()))) {
+      date = '';
+    } else if (zoned) {
+      const localDate = new Date(raw);
+      const originalDate = new Date(`${raw.slice(0, 10)}T00:00:00Z`);
+      date = Number.isFinite(localDate.getTime()) && Number.isFinite(originalDate.getTime()) &&
+        originalDate.toISOString().slice(0, 10) === raw.slice(0, 10)
+        ? Utilities.formatDate(localDate, tz, 'yyyy-MM-dd') : '';
+    } else {
+      date = normalizeDateYmd_(value, tz);
+    }
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    if (year >= 1000 && parsed.getUTCFullYear() === year &&
+        parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day) {
+      return { year, time: parsed.getTime() };
+    }
+  }
+  throw new Error(`Invalid date in ${sheet}, row ${row}, column ${column}`);
+}
+
+function buildCoachAnnualActivityReport(year) {
+  const tz = 'Europe/Helsinki';
+  const reportYear = year === undefined ? Number(Utilities.formatDate(new Date(), tz, 'yyyy')) : year;
+  if (!Number.isInteger(reportYear) || reportYear < 1000 || reportYear > 9999) {
+    throw new Error('Invalid report year');
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return { ok: false, error: 'concurrent_request' };
+
+  let counts;
+  try {
+    const names = ['coach_registrations', 'sessions_schedule', 'customer_events', 'customer_event_schedules'];
+    const sheets = {};
+    names.concat(['report_coaches_list']).forEach(name => {
+      const sheet = getSheetByName(name);
+      if (!sheet) throw new Error(`Sheet not found: ${name}`);
+      sheets[name] = sheet;
+    });
+    const rows = {};
+    names.forEach(name => { rows[name] = sheets[name].getDataRange().getValues().slice(1); });
+
+    const coaches = new Map();
+    const relevantTypes = new Set();
+    rows.coach_registrations.forEach((row, index) => {
+      const name = [row[1], row[2]].map(value => String(value || '').trim()).filter(Boolean).join(' ');
+      if (!name) return;
+      const date = coachAnnualReportDate_(row[4], 'coach_registrations', index + 2, 'E');
+      if (date.year !== reportYear) return;
+      const key = name.toLowerCase();
+      if (!coaches.has(key)) coaches.set(key, { name, registrations: [], groups: new Set(), eventCount: 0 });
+      const type = String(row[3] || '').trim().toLowerCase();
+      coaches.get(key).registrations.push({ type, time: date.time });
+      if (type) relevantTypes.add(type);
+    });
+
+    const schedulesByType = new Map();
+    rows.sessions_schedule.forEach((row, index) => {
+      const type = String(row[1] || '').trim().toLowerCase();
+      if (!relevantTypes.has(type)) return;
+      const start = coachAnnualReportDate_(row[3], 'sessions_schedule', index + 2, 'D');
+      const end = coachAnnualReportDate_(row[4], 'sessions_schedule', index + 2, 'E');
+      if (start.time > end.time) throw new Error(`Invalid date range in sessions_schedule, row ${index + 2}`);
+      if (!schedulesByType.has(type)) schedulesByType.set(type, []);
+      schedulesByType.get(type).push({ alias: String(row[2] || '').trim(), start: start.time, end: end.time });
+    });
+    coaches.forEach(coach => {
+      coach.registrations.forEach(registration => {
+        (schedulesByType.get(registration.type) || []).forEach(schedule => {
+          if (schedule.alias && registration.time >= schedule.start && registration.time <= schedule.end) {
+            coach.groups.add(schedule.alias);
+          }
+        });
+      });
+    });
+
+    const events = new Map();
+    rows.customer_events.forEach((row, index) => {
+      const coach = coaches.get(String(row[3] || '').trim().toLowerCase());
+      if (!coach) return;
+      const id = String(row[0] || '').trim();
+      if (!id) throw new Error(`Missing event id in customer_events, row ${index + 2}`);
+      if (events.has(id)) throw new Error(`Duplicate event id in customer_events, row ${index + 2}`);
+      events.set(id, { coach, alias: String(row[2] || '').trim() });
+    });
+    rows.customer_event_schedules.forEach((row, index) => {
+      const event = events.get(String(row[1] || '').trim());
+      if (!event) return;
+      const date = coachAnnualReportDate_(row[4], 'customer_event_schedules', index + 2, 'E');
+      if (date.year !== reportYear) return;
+      event.coach.eventCount++;
+      if (event.alias) event.coach.groups.add(event.alias);
+    });
+
+    const output = [];
+    const blocks = [];
+    let groupCount = 0;
+    [...coaches.values()].sort((a, b) => a.name.localeCompare(b.name)).forEach(coach => {
+      const groups = [...coach.groups].sort((a, b) => a.localeCompare(b));
+      groupCount += groups.length;
+      if (!groups.length) groups.push('');
+      const startRow = output.length + 6;
+      blocks.push(`A${startRow}:D${startRow + groups.length - 1}`);
+      groups.forEach((group, index) => {
+        output.push([index === 0 ? coach.name : '', group, '',
+          index === 0 ? (coach.registrations.length + coach.eventCount) * 1.5 : '']);
+      });
+    });
+
+    const report = sheets.report_coaches_list;
+    if (report.getMaxColumns() < 4 || report.getMaxRows() < 5 + output.length) {
+      throw new Error('Report sheet has insufficient capacity');
+    }
+    const existingRows = Math.max(0, report.getLastRow() - 5);
+    if (existingRows) report.getRange(6, 1, existingRows, 4).clearContent();
+    if (output.length) report.getRange(6, 1, output.length, 4).setValues(output);
+    const formattedRows = Math.max(existingRows, output.length);
+    if (formattedRows) {
+      report.getRange(6, 1, formattedRows, 4).setBorder(null, false, false, false, false, false);
+    }
+    if (blocks.length) {
+      report.getRangeList(blocks)
+        .setBorder(null, true, true, true, true, false, '#000000', SpreadsheetApp.BorderStyle.SOLID);
+    }
+    counts = { coaches: coaches.size, groups: groupCount, generated: output.length, written: output.length };
+  } finally {
+    lock.releaseLock();
+  }
+
+  Logger.log(`Coach annual report: coaches=${counts.coaches}, groups=${counts.groups}, rows generated=${counts.generated}, rows written=${counts.written}`);
+  return { ok: true, data: counts };
 }
