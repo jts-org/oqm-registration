@@ -451,3 +451,324 @@ function buildCoachAnnualActivityReport(year) {
   Logger.log(`Coach annual report: coaches=${counts.coaches}, groups=${counts.groups}, rows generated=${counts.generated}, rows written=${counts.written}`);
   return { ok: true, data: counts };
 }
+
+function traineeAnnualReportDate_(value, sheet, row, column) {
+  return coachAnnualReportDate_(value, sheet, row, column);
+}
+
+function traineeAnnualWeekdaySet_(value) {
+  const result = {};
+  const raw = String(value ?? '').trim();
+  if (!raw) return result;
+  raw.split(',').forEach(part => {
+    const weekday = Number(part.trim());
+    if (Number.isInteger(weekday) && weekday >= 0 && weekday <= 6) result[weekday] = true;
+  });
+  return result;
+}
+
+function traineeAnnualNormalizedTime_(value) {
+  return normalizeTimeHm_(value, 'Europe/Helsinki');
+}
+
+function traineeAnnualDateText_(date) {
+  const d = new Date(date.time);
+  return `${d.getUTCDate()}.${d.getUTCMonth() + 1}.${d.getUTCFullYear()}`;
+}
+
+function buildTraineeAnnualParticipationReport(year) {
+  return buildTraineeAnnualParticipationReport_(year, 'adult', 'report_pq_adults');
+}
+
+function buildUnderageTraineeAnnualParticipationReport(year) {
+  return buildTraineeAnnualParticipationReport_(year, 'underage', 'report_pg_underage');
+}
+
+function buildTraineeAnnualParticipationReport_(year, targetAgeGroup, reportSheetName) {
+  const tz = 'Europe/Helsinki';
+  const reportYear = year === undefined ? Number(Utilities.formatDate(new Date(), tz, 'yyyy')) : year;
+  if (!Number.isInteger(reportYear) || reportYear < 1000 || reportYear > 9999) {
+    throw new Error('Invalid report year');
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return { ok: false, error: 'concurrent_request' };
+
+  let counts;
+  try {
+    const names = [
+      'trainee_registrations', 'sessions_schedule', 'coach_registrations',
+      'camps', 'camp_schedules', 'customer_events', 'customer_event_schedules',
+      reportSheetName,
+    ];
+    const sheets = {};
+    names.forEach(name => {
+      const sheet = getSheetByName(name);
+      if (!sheet) throw new Error(`Sheet not found: ${name}`);
+      sheets[name] = sheet;
+    });
+    const rows = {};
+    names.slice(0, 7).forEach(name => {
+      rows[name] = sheets[name].getDataRange().getValues().slice(1);
+    });
+
+    const campSchedules = new Map();
+    rows.camp_schedules.forEach((row, index) => {
+      const id = String(row[0] || '').trim();
+      if (!id) throw new Error(`Missing camp schedule id in camp_schedules, row ${index + 2}, column A`);
+      if (!campSchedules.has(id)) campSchedules.set(id, []);
+      campSchedules.get(id).push({ row, index });
+    });
+
+    const camps = new Map();
+    rows.camps.forEach((row, index) => {
+      const id = String(row[0] || '').trim();
+      if (!id) throw new Error(`Missing camp id in camps, row ${index + 2}, column A`);
+      if (!camps.has(id)) camps.set(id, []);
+      camps.get(id).push({ row, index });
+    });
+
+    const eventSchedules = new Map();
+    rows.customer_event_schedules.forEach((row, index) => {
+      const id = String(row[0] || '').trim();
+      if (!id) throw new Error(`Missing customer event schedule id in customer_event_schedules, row ${index + 2}, column A`);
+      if (!eventSchedules.has(id)) eventSchedules.set(id, []);
+      eventSchedules.get(id).push({ row, index });
+    });
+
+    const events = new Map();
+    rows.customer_events.forEach((row, index) => {
+      const id = String(row[0] || '').trim();
+      if (!id) throw new Error(`Missing event id in customer_events, row ${index + 2}, column A`);
+      if (!events.has(id)) events.set(id, []);
+      events.get(id).push({ row, index });
+    });
+
+    const regularSchedules = [];
+    rows.sessions_schedule.forEach((row, index) => {
+      const type = String(row[1] || '').trim();
+      const alias = String(row[2] || '').trim();
+      const start = traineeAnnualReportDate_(row[3], 'sessions_schedule', index + 2, 'D');
+      const end = traineeAnnualReportDate_(row[4], 'sessions_schedule', index + 2, 'E');
+      if (start.time > end.time) throw new Error(`Invalid date range in sessions_schedule, row ${index + 2}`);
+      regularSchedules.push({
+        typeLower: type.toLowerCase(),
+        alias,
+        aliasLower: alias.toLowerCase(),
+        start: start.time,
+        end: end.time,
+        weekdays: traineeAnnualWeekdaySet_(row[5]),
+        startTime: traineeAnnualNormalizedTime_(row[6]),
+        endTime: traineeAnnualNormalizedTime_(row[7]),
+      });
+    });
+
+    const groups = new Map();
+    let participations = 0;
+
+    rows.trainee_registrations.forEach((row, index) => {
+      const sheetRow = index + 2;
+      const ageGroup = String(row[3] || '').trim().toLowerCase();
+      if (ageGroup !== targetAgeGroup || row[10] !== true) return;
+
+      const date = traineeAnnualReportDate_(row[7], 'trainee_registrations', sheetRow, 'H');
+      if (date.year !== reportYear) return;
+
+      const firstName = String(row[1] || '').trim();
+      const lastName = String(row[2] || '').trim();
+      const participantKey = `${firstName.toLowerCase()}|${lastName.toLowerCase()}`;
+      const sessionType = String(row[5] || '').trim();
+      const scheduleId = String(row[6] || '').trim();
+
+      let group;
+      if (scheduleId) {
+        const campMatches = campSchedules.get(scheduleId) || [];
+        const eventMatches = eventSchedules.get(scheduleId) || [];
+        if (campMatches.length && eventMatches.length) {
+          throw new Error(`Ambiguous trainee schedule ID ${scheduleId} in trainee_registrations, row ${sheetRow}, column G`);
+        }
+        if (campMatches.length > 1) {
+          throw new Error(`Ambiguous camp schedule ID ${scheduleId} in trainee_registrations, row ${sheetRow}, column G`);
+        }
+        if (eventMatches.length > 1) {
+          throw new Error(`Ambiguous customer event schedule ID ${scheduleId} in trainee_registrations, row ${sheetRow}, column G`);
+        }
+        if (campMatches.length) {
+          const campSchedule = campMatches[0];
+          const campId = String(campSchedule.row[1] || '').trim();
+          if (!campId) throw new Error(`Invalid camp schedule ID ${scheduleId}: missing camp ID`);
+          const campMatchesById = camps.get(campId) || [];
+          if (campMatchesById.length !== 1) {
+            throw new Error(campMatchesById.length
+              ? `Ambiguous camp ID ${campId} for schedule ID ${scheduleId}`
+              : `Invalid camp ID ${campId} for schedule ID ${scheduleId}`);
+          }
+          const campRow = campMatchesById[0].row;
+          const alias = String(campRow[2] || '').trim();
+          if (!alias) throw new Error(`Missing camp alias for camp ID ${campId}`);
+          const start = traineeAnnualReportDate_(campRow[4], 'camps', campMatchesById[0].index + 2, 'E');
+          const end = traineeAnnualReportDate_(campRow[5], 'camps', campMatchesById[0].index + 2, 'F');
+          if (start.time > end.time) throw new Error(`Invalid date range for camp ID ${campId}`);
+          const key = `camp:${campId}`;
+          if (!groups.has(key)) {
+            groups.set(key, {
+              type: 'camp', key, alias, start, end, participants: new Set(),
+              participations: 0, coachNames: new Set(), instructor: String(campRow[3] || '').trim(),
+            });
+          }
+          group = groups.get(key);
+        } else if (eventMatches.length) {
+          const eventSchedule = eventMatches[0];
+          const eventId = String(eventSchedule.row[1] || '').trim();
+          if (!eventId) throw new Error(`Invalid customer event schedule ID ${scheduleId}: missing event ID`);
+          const eventMatchesById = events.get(eventId) || [];
+          if (eventMatchesById.length !== 1) {
+            throw new Error(eventMatchesById.length
+              ? `Ambiguous customer event ID ${eventId} for schedule ID ${scheduleId}`
+              : `Invalid customer event ID ${eventId} for schedule ID ${scheduleId}`);
+          }
+          const eventRow = eventMatchesById[0].row;
+          const eventScheduleRow = eventSchedule.row;
+          if (eventRow[6] !== true || eventScheduleRow[7] !== true) return;
+          const alias = String(eventRow[2] || '').trim();
+          if (!alias) throw new Error(`Missing customer event alias for event ID ${eventId}`);
+          const start = traineeAnnualReportDate_(eventRow[4], 'customer_events', eventMatchesById[0].index + 2, 'E');
+          const end = traineeAnnualReportDate_(eventRow[5], 'customer_events', eventMatchesById[0].index + 2, 'F');
+          if (start.time > end.time) throw new Error(`Invalid date range for customer event ID ${eventId}`);
+          const key = `event:${eventId}`;
+          if (!groups.has(key)) {
+            groups.set(key, {
+              type: 'event', key, alias, start, end, participants: new Set(),
+              participations: 0, coachNames: new Set(), instructor: String(eventRow[3] || '').trim(),
+            });
+          }
+          group = groups.get(key);
+        } else {
+          throw new Error(`Invalid trainee schedule ID ${scheduleId} in trainee_registrations, row ${sheetRow}, column G`);
+        }
+      } else {
+        if (/camp/i.test(sessionType)) {
+          throw new Error(`Missing camp/event schedule ID in trainee_registrations, row ${sheetRow}, column G`);
+        }
+        const typeLower = sessionType.toLowerCase();
+        const weekday = (new Date(date.time).getUTCDay() + 6) % 7;
+        let candidates = regularSchedules.filter(schedule =>
+          schedule.typeLower === typeLower &&
+          date.time >= schedule.start &&
+          date.time <= schedule.end &&
+          (typeLower === 'free/sparring' || schedule.weekdays[weekday])
+        );
+        if (candidates.length > 1) {
+          const registrationStart = traineeAnnualNormalizedTime_(row[8]);
+          const registrationEnd = traineeAnnualNormalizedTime_(row[9]);
+          if (registrationStart || registrationEnd) {
+            const timeMatches = candidates.filter(schedule =>
+              (!registrationStart || schedule.startTime === registrationStart) &&
+              (!registrationEnd || schedule.endTime === registrationEnd)
+            );
+            if (timeMatches.length) candidates = timeMatches;
+          }
+        }
+        const aliases = new Map();
+        candidates.forEach(schedule => {
+          if (schedule.alias) aliases.set(schedule.aliasLower, schedule.alias);
+        });
+        if (!aliases.size) throw new Error(`Cannot resolve regular trainee registration in trainee_registrations, row ${sheetRow}`);
+        if (aliases.size > 1) throw new Error(`Ambiguous regular group for trainee_registrations, row ${sheetRow}`);
+        const alias = aliases.values().next().value;
+        const key = `regular:${alias.toLowerCase()}`;
+        if (!groups.has(key)) {
+          groups.set(key, {
+            type: 'regular', key, alias, participants: new Set(),
+            participations: 0, coachNames: new Map(), schedules: [],
+          });
+        }
+        group = groups.get(key);
+        candidates.forEach(schedule => {
+          if (!group.schedules.some(existing => existing.typeLower === schedule.typeLower &&
+              existing.start === schedule.start && existing.end === schedule.end)) {
+            group.schedules.push(schedule);
+          }
+        });
+      }
+
+      if (!group) throw new Error(`Qualifying trainee registration could not be resolved, row ${sheetRow}`);
+      group.participants.add(participantKey);
+      group.participations++;
+      participations++;
+    });
+
+    rows.coach_registrations.forEach((row, index) => {
+      if (row[5] !== true) return;
+      const date = traineeAnnualReportDate_(row[4], 'coach_registrations', index + 2, 'E');
+      if (date.year !== reportYear) return;
+      const typeLower = String(row[3] || '').trim().toLowerCase();
+      const name = [row[1], row[2]].map(value => String(value || '').trim()).filter(Boolean).join(' ').trim();
+      if (!name) return;
+      groups.forEach(group => {
+        if (group.type !== 'regular') return;
+        const matches = group.schedules.some(schedule =>
+          schedule.typeLower === typeLower && date.time >= schedule.start && date.time <= schedule.end
+        );
+        if (matches) {
+          if (!group.coachNames) group.coachNames = new Map();
+          const coachKey = name.toLowerCase();
+          if (!group.coachNames.has(coachKey)) group.coachNames.set(coachKey, name);
+        }
+      });
+    });
+
+    const report = sheets[reportSheetName];
+    if (report.getMaxColumns() < 8 || report.getMaxRows() < 9) {
+      throw new Error('Report sheet has insufficient capacity');
+    }
+
+    const sortedGroups = [...groups.values()].sort((a, b) => a.alias.toLowerCase().localeCompare(b.alias.toLowerCase()));
+    const output = [];
+    sortedGroups.forEach(group => {
+      const aliasLower = group.alias.toLowerCase();
+      let sport = 'kuntopotkunyrkkeily';
+      if (group.type === 'camp') sport = 'potkunyrkkeily';
+      if (group.type === 'regular' &&
+          (aliasLower === 'jatkokurssi' || aliasLower === 'vapaa/sparri' || aliasLower.includes('peruskurssi'))) {
+        sport = 'potkunyrkkeily';
+      }
+      let period;
+      if (group.type === 'regular') {
+        period = `1.1.${reportYear} - 31.12.${reportYear}`;
+      } else {
+        const startText = traineeAnnualDateText_(group.start);
+        const endText = traineeAnnualDateText_(group.end);
+        period = group.start.time === group.end.time ? startText : `${startText} - ${endText}`;
+      }
+
+      let coaches = [];
+      if (group.type === 'regular') {
+        coaches = [...group.coachNames.values()].sort((a, b) => a.localeCompare(b));
+      } else if (group.instructor) {
+        coaches = [group.instructor];
+      }
+      if (!coaches.length) coaches = [''];
+
+      coaches.forEach((coach, coachIndex) => {
+        output.push(coachIndex === 0
+          ? [group.alias, sport, group.participants.size, '', 'Hiukanreitti 72, Oulu', period, group.participations, coach]
+          : ['', '', '', '', '', '', '', coach]);
+      });
+    });
+
+    const outputCapacity = report.getMaxRows() - 8;
+    if (output.length > outputCapacity) throw new Error('Report sheet has insufficient capacity');
+
+    report.getRange(9, 1, report.getMaxRows() - 8, 8).clearContent();
+    if (output.length) report.getRange(9, 1, output.length, 8).setValues(output);
+
+    counts = { groups: groups.size, participations, rowsWritten: output.length };
+  } finally {
+    lock.releaseLock();
+  }
+
+  const reportLabel = targetAgeGroup === 'adult' ? 'Trainee' : 'Underage trainee';
+  Logger.log(`${reportLabel} annual participation report: groups=${counts.groups}, participations=${counts.participations}, rowsWritten=${counts.rowsWritten}`);
+  return { ok: true, data: counts };
+}
